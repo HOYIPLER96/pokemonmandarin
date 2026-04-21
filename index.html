@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>华文词句重组: 宝可梦对战</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 自定义动画：玩家斜向攻击冲刺 */
+        @keyframes attackDash {
+            0% { transform: translate(0, 0) scale(1); }
+            40% { transform: translate(120px, -60px) scale(1.1); }
+            50% { transform: translate(120px, -60px) scale(1.1); }
+            100% { transform: translate(0, 0) scale(1); }
+        }
+        .anim-attack { animation: attackDash 0.6s ease-in-out; }
+
+        /* 自定义动画：怪物受伤震动与闪烁 */
+        @keyframes damageShake {
+            0%, 100% { transform: translateX(0); filter: brightness(1) drop-shadow(0 0 0 rgba(0,0,0,0)); }
+            20% { transform: translateX(-15px); filter: brightness(1.5) sepia(1) hue-rotate(-50deg) saturate(5) drop-shadow(0 0 10px red); }
+            40% { transform: translateX(15px); filter: brightness(1.5) sepia(1) hue-rotate(-50deg) saturate(5); }
+            60% { transform: translateX(-15px); filter: brightness(1.5) sepia(1) hue-rotate(-50deg) saturate(5); }
+            80% { transform: translateX(15px); filter: brightness(1.5) sepia(1) hue-rotate(-50deg) saturate(5); }
+        }
+        .anim-damage { animation: damageShake 0.5s ease-in-out; }
+        
+        /* 自定义动画：怪物被击败消失 */
+        @keyframes faint {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(50px); }
+        }
+        .anim-faint { animation: faint 0.8s forwards; }
+
+        /* 自定义动画：答错时 UI 震动 */
+        @keyframes uiShake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+        .anim-ui-shake { animation: uiShake 0.4s; }
+
+        /* 隐藏滚动条但保留功能 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* 保持像素画质清晰，防止放大后变模糊 (增强版全浏览器支持) */
+        .pixel-art {
+            image-rendering: -webkit-optimize-contrast; /* Safari / iOS */
+            image-rendering: -moz-crisp-edges;          /* Firefox */
+            image-rendering: -o-crisp-edges;            /* Opera */
+            image-rendering: crisp-edges;               /* 标准语法 */
+            image-rendering: pixelated;                 /* Chrome / Edge */
+            -ms-interpolation-mode: nearest-neighbor;   /* 针对旧设备 */
+        }
+    </style>
+</head>
+<body class="bg-gray-900 h-screen w-full flex items-center justify-center font-sans overflow-hidden">
+
+    <!-- 游戏主容器 -->
+    <div id="game-container" class="w-full max-w-4xl h-[90vh] max-h-[850px] bg-white rounded-2xl shadow-[0_0_40px_rgba(0,0,0,0.8)] flex flex-col relative overflow-hidden border-4 border-black">
+        
+        <!-- 第一层：战斗画面层 -->
+        <div id="scene-layer" class="relative h-[55%] w-full overflow-hidden shrink-0 bg-gradient-to-b from-blue-300 to-blue-100">
+            
+            <!-- 远处的树林剪影 -->
+            <div class="absolute bottom-[40%] w-full h-[20%] bg-green-500 opacity-50" style="clip-path: polygon(0% 100%, 5% 60%, 10% 100%, 15% 50%, 25% 100%, 35% 40%, 50% 100%, 65% 50%, 75% 100%, 85% 60%, 95% 100%, 100% 100%);"></div>
+            <!-- 绿色的草地层 -->
+            <div class="absolute bottom-0 w-full h-[40%] bg-gradient-to-b from-green-400 to-green-600 border-t-[3px] border-green-700"></div>
+
+            <!-- 关卡提示 -->
+            <div class="absolute bottom-2 left-1/2 -translate-x-1/2 bg-black/60 text-white px-6 py-1 rounded-full text-sm font-bold tracking-widest z-30 border-2 border-gray-400">
+                WAVE <span id="level-display">1</span> / 20
+            </div>
+
+            <!-- 玩家状态框 -->
+            <div class="absolute top-2 sm:top-4 left-2 sm:left-4 bg-[#f8f8f8] border-[3px] border-gray-800 p-1.5 sm:p-2 rounded-xl w-[45%] max-w-[220px] shadow-[3px_3px_0_rgba(0,0,0,0.6)] z-30">
+                <div class="flex justify-between items-end mb-1 px-1">
+                    <span class="font-bold text-blue-700 uppercase tracking-wide text-[11px] sm:text-sm">Charizard</span>
+                    <span class="text-[9px] sm:text-xs font-bold text-gray-600">Lv.99</span>
+                </div>
+                <div class="w-full bg-gray-400 rounded-full h-2 sm:h-3 border-[2px] border-gray-700 overflow-hidden">
+                    <div class="bg-blue-500 h-full w-full shadow-[inset_0_-3px_0_rgba(0,0,0,0.2)]"></div>
+                </div>
+            </div>
+
+            <!-- 怪物状态框 -->
+            <div class="absolute top-2 sm:top-4 right-2 sm:right-4 bg-[#f8f8f8] border-[3px] border-gray-800 p-1.5 sm:p-2 rounded-xl w-[45%] max-w-[220px] shadow-[3px_3px_0_rgba(0,0,0,0.6)] z-30">
+                <div class="flex justify-between items-end mb-1 px-1">
+                    <span id="enemy-name" class="font-bold text-red-600 uppercase tracking-wide text-[11px] sm:text-sm">Monster</span>
+                    <span class="text-[9px] sm:text-xs font-bold text-gray-600">Lv.25</span>
+                </div>
+                <div class="w-full bg-gray-400 rounded-full h-2 sm:h-3 border-[2px] border-gray-700 overflow-hidden flex justify-end">
+                    <div id="enemy-hp-bar" class="bg-green-500 h-full w-full transition-all duration-500 ease-out origin-left shadow-[inset_0_-3px_0_rgba(0,0,0,0.2)]"></div>
+                </div>
+            </div>
+
+            <!-- 敌方站立台和角色 -->
+            <div class="absolute bottom-[35%] right-[8%] sm:right-[10%] w-[120px] sm:w-[160px] h-[35px] sm:h-[45px] bg-[#dcedc1] rounded-[50%] border-[3px] border-[#a8e6cf] shadow-[inset_0_-5px_0_rgba(0,0,0,0.15)] z-10"></div>
+            
+            <div class="absolute bottom-[38%] right-[12%] sm:right-[15%] w-24 sm:w-28 h-[120px] z-20 flex justify-center items-end">
+                <img id="enemy" src="https://play.pokemonshowdown.com/sprites/xyani/bulbasaur.gif" class="pixel-art max-h-full drop-shadow-[0_10px_10px_rgba(0,0,0,0.4)] transition-opacity" alt="Enemy Pokemon">
+            </div>
+
+            <!-- 玩家站立台和角色 -->
+            <div class="absolute bottom-[5%] left-[5%] w-[160px] sm:w-[220px] h-[50px] sm:h-[60px] bg-[#f8f3d4] rounded-[50%] border-[4px] border-[#e1c699] shadow-[inset_0_-8px_0_rgba(0,0,0,0.15)] z-10"></div>
+            
+            <div class="absolute bottom-[8%] left-[10%] w-32 sm:w-44 h-[150px] z-20 flex justify-center items-end">
+                <img id="player" src="https://play.pokemonshowdown.com/sprites/xyani-back/charizard.gif" class="pixel-art max-h-full drop-shadow-[0_10px_10px_rgba(0,0,0,0.4)]" alt="Player Pokemon">
+            </div>
+            
+            <!-- 攻击特效词 -->
+            <div id="hit-effect" class="absolute bottom-[45%] right-[20%] transform translate-x-1/2 text-5xl font-black text-yellow-400 drop-shadow-[0_0_15px_red] italic opacity-0 scale-50 transition-all duration-300 z-40 pointer-events-none">
+                K.O! 💥
+            </div>
+        </div>
+
+        <!-- 第二层：UI 问答操作层 -->
+        <div id="ui-layer" class="h-[45%] w-full bg-gray-800 p-3 flex flex-col relative border-t-[6px] border-black">
+            
+            <!-- 内部白色对话框 (带滑动功能) -->
+            <div class="w-full h-full bg-white border-[6px] border-gray-300 rounded-xl p-4 flex flex-col shadow-inner relative overflow-y-auto no-scrollbar">
+                
+                <!-- 新增：导航按钮 -->
+                <div class="flex justify-between w-full mb-2 shrink-0">
+                    <button id="prev-btn" onclick="prevLevel()" class="bg-gray-200 hover:bg-gray-300 text-gray-700 text-xs sm:text-sm py-1 px-3 rounded-lg font-bold shadow-sm active:translate-y-[2px] transition-all">◀ 上一题</button>
+                    <button id="next-btn" onclick="nextLevel()" class="bg-gray-200 hover:bg-gray-300 text-gray-700 text-xs sm:text-sm py-1 px-3 rounded-lg font-bold shadow-sm active:translate-y-[2px] transition-all">下一题 ▶</button>
+                </div>
+
+                <!-- 题目提示与看答案按钮 -->
+                <div class="text-gray-800 font-bold text-sm sm:text-base mb-3 border-b-2 border-gray-200 pb-2 flex justify-between items-center shrink-0">
+                    <div class="flex items-center">
+                        <span class="text-blue-600 mr-2 text-lg">💡</span> 
+                        <span id="hint-text" class="italic text-gray-600">正在加载...</span>
+                    </div>
+                    <!-- 隐藏的看答案按钮 -->
+                    <button id="show-answer-btn" onclick="showAnswer()" class="hidden bg-yellow-400 hover:bg-yellow-500 text-yellow-900 text-xs sm:text-sm px-3 py-1 rounded-full shadow-sm font-bold border-2 border-yellow-600 active:translate-y-[2px] transition-all whitespace-nowrap ml-2">
+                        👀 看答案
+                    </button>
+                </div>
+                
+                <!-- 组装句子的答题区 -->
+                <div id="answer-area" class="min-h-[60px] w-full border-2 border-dashed border-gray-400 bg-gray-50 rounded-lg mb-4 flex flex-wrap p-2 gap-2 justify-start items-center transition-colors z-10 shrink-0">
+                    <!-- 点击的词块会移动到这里 -->
+                </div>
+                
+                <!-- 待选的乱序词库 -->
+                <div id="word-bank" class="flex flex-wrap gap-2 justify-center w-full z-10 pb-16">
+                    <!-- 词块按钮将通过 JS 生成 -->
+                </div>
+                
+                <!-- 确认攻击按钮 -->
+                <button id="attack-btn" onclick="submitAnswer()" class="hidden fixed sm:absolute bottom-6 sm:bottom-4 left-1/2 -translate-x-1/2 bg-red-500 hover:bg-red-600 text-white font-black text-xl sm:text-2xl py-2 sm:py-3 px-10 rounded-full shadow-[0_6px_0_#991b1b] active:shadow-[0_0px_0_#991b1b] active:translate-y-[6px] transition-all z-50 border-4 border-white tracking-widest uppercase">
+                    攻击! ⚔️
+                </button>
+            </div>
+        </div>
+        
+        <!-- 游戏通关结算画面 -->
+        <div id="victory-screen" class="hidden absolute inset-0 bg-black/90 z-50 flex flex-col items-center justify-center text-center p-8">
+            <div class="text-8xl mb-4 animate-bounce">🏆</div>
+            <h1 class="text-5xl font-black text-yellow-400 mb-4 drop-shadow-[0_4px_4px_rgba(255,0,0,0.8)]">恭喜通关！</h1>
+            <p class="text-xl text-white mb-8 font-bold">你已成功击败所有野生宝可梦！</p>
+            <button onclick="location.reload()" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-full border-4 border-white shadow-[0_6px_0_#1e3a8a] active:shadow-[0_0px_0_#1e3a8a] active:translate-y-[6px] transition-all text-xl uppercase tracking-widest">
+                重新开始
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 华语版的20道词句重组题目 (提示改回英文)
+        const questions = [
+            { hint: "Sister diligently helps mother in the kitchen every day.", scrambled: ["帮忙", "在厨房", "每天", "勤劳地", "姐姐", "妈妈。"], correct: ["姐姐", "每天", "在厨房", "勤劳地", "帮忙", "妈妈。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/bulbasaur.gif", enemyName: "Bulbasaur" },
+            { hint: "Father washes the car in the courtyard on the weekend.", scrambled: ["洗车。", "爸爸", "在院子里", "周末"], correct: ["爸爸", "周末", "在院子里", "洗车。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/squirtle.gif", enemyName: "Squirtle" },
+            { hint: "Ali and his friends play football in the field.", scrambled: ["在草地上", "踢足球。", "阿里", "和朋友们"], correct: ["阿里", "和朋友们", "在草地上", "踢足球。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/pidgey.gif", enemyName: "Pidgey" },
+            { hint: "The family picnics by the beautiful beach.", scrambled: ["一家人", "野餐。", "美丽的", "在", "海边"], correct: ["一家人", "在", "美丽的", "海边", "野餐。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/rattata.gif", enemyName: "Rattata" },
+            { hint: "The headmaster is giving a speech on the assembly stage.", scrambled: ["致辞。", "正在", "校长", "周会上"], correct: ["校长", "正在", "周会上", "致辞。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/ekans.gif", enemyName: "Ekans" },
+            { hint: "Students queue up orderly while buying food at the canteen.", scrambled: ["同学们", "买食物时", "排队。", "在食堂", "井然有序地"], correct: ["同学们", "在食堂", "买食物时", "井然有序地", "排队。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/pikachu.gif", enemyName: "Pikachu" },
+            { hint: "Madam Aminah sews a pair of baju kurung for her daughter.", scrambled: ["一件", "为女儿", "妈妈", "缝制了", "新裙子。"], correct: ["妈妈", "为女儿", "缝制了", "一件", "新裙子。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/jigglypuff.gif", enemyName: "Jigglypuff" },
+            { hint: "Grandfather reads the newspaper on the veranda in the morning.", scrambled: ["看报纸。", "在阳台上", "早晨", "爷爷"], correct: ["爷爷", "早晨", "在阳台上", "看报纸。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/meowth.gif", enemyName: "Meowth" },
+            { hint: "The cute cat is sleeping soundly under the table.", scrambled: ["小猫", "在桌子底下", "可爱的", "睡得", "很香。"], correct: ["可爱的", "小猫", "在桌子底下", "睡得", "很香。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/psyduck.gif", enemyName: "Psyduck" },
+            { hint: "The farmer is planting paddy in the vast paddy field.", scrambled: ["宽阔的", "种稻。", "农民", "在", "稻田里"], correct: ["农民", "在", "宽阔的", "稻田里", "种稻。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/growlithe.gif", enemyName: "Growlithe" },
+            { hint: "Our family visited the National Zoo during the school holidays.", scrambled: ["参观了", "学校假期", "我们一家人", "在", "国家动物园。"], correct: ["我们一家人", "在", "学校假期", "参观了", "国家动物园。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/poliwag.gif", enemyName: "Poliwag" },
+            { hint: "The worker is painting the wall of the old school building.", scrambled: ["旧校舍的", "正在", "墙壁。", "工人", "粉刷"], correct: ["工人", "正在", "粉刷", "旧校舍的", "墙壁。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/abra.gif", enemyName: "Abra" },
+            { hint: "Doctor Lim examines his patient carefully in the treatment room.", scrambled: ["治疗室里", "仔细地", "检查", "林医生", "在", "病人。"], correct: ["林医生", "在", "治疗室里", "仔细地", "检查", "病人。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/machop.gif", enemyName: "Machop" },
+            { hint: "Brother arranges the books on the shelf so they look neat.", scrambled: ["书架上。", "排列在", "哥哥", "把书本", "整齐地"], correct: ["哥哥", "把书本", "整齐地", "排列在", "书架上。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/tentacool.gif", enemyName: "Tentacool" },
+            { hint: "Younger sibling cries loudly because his favorite toy is broken.", scrambled: ["大声大哭。", "心爱的", "弟弟", "因为", "玩具坏了", "而"], correct: ["弟弟", "因为", "心爱的", "玩具坏了", "而", "大声大哭。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/geodude.gif", enemyName: "Geodude" },
+            { hint: "The villagers work together to clean the dirty community hall area.", scrambled: ["打扫", "分工合作", "村民们", "街道。", "干净的"], correct: ["村民们", "分工合作", "打扫", "干净的", "街道。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/slowpoke.gif", enemyName: "Slowpoke" },
+            { hint: "Mother buys vegetables and fresh fish at the farmers' market.", scrambled: ["买蔬菜", "在菜市场", "和", "新鲜的鱼。", "妈妈"], correct: ["妈妈", "在菜市场", "买蔬菜", "和", "新鲜的鱼。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/magnemite.gif", enemyName: "Magnemite" },
+            { hint: "Siti obtained excellent results in the year-end examination.", scrambled: ["获得", "姐姐", "在期末考试中", "优异的", "成绩。"], correct: ["姐姐", "在期末考试中", "获得", "优异的", "成绩。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/haunter.gif", enemyName: "Haunter" },
+            { hint: "The spectators cheer loudly when the player scores a goal.", scrambled: ["观众们", "进球时，", "当球员", "大声欢呼。"], correct: ["当球员", "进球时，", "观众们", "大声欢呼。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/snorlax.gif", enemyName: "Snorlax" },
+            { hint: "The old fisherman is repairing the net that has torn.", scrambled: ["修理", "那名", "正在", "老渔夫", "已经破损的", "渔网。"], correct: ["那名", "老渔夫", "正在", "修理", "已经破损的", "渔网。"], enemySprite: "https://play.pokemonshowdown.com/sprites/xyani/mewtwo.gif", enemyName: "Mewtwo" }
+        ];
+
+        let currentLevel = 0;
+        let selectedWords = []; 
+        let isAnimating = false; 
+        let mistakeCount = 0; // 新增：错题计数器
+
+        const elLevel = document.getElementById("level-display");
+        const elHint = document.getElementById("hint-text");
+        const elShowAnswerBtn = document.getElementById("show-answer-btn"); // 新增：看答案按钮
+        const elWordBank = document.getElementById("word-bank");
+        const elAnswerArea = document.getElementById("answer-area");
+        const elAttackBtn = document.getElementById("attack-btn");
+        const elPlayer = document.getElementById("player");
+        const elEnemy = document.getElementById("enemy");
+        const elEnemyName = document.getElementById("enemy-name");
+        const elEnemyHp = document.getElementById("enemy-hp-bar");
+        const elHitEffect = document.getElementById("hit-effect");
+        const elUiLayer = document.getElementById("ui-layer");
+        const elVictory = document.getElementById("victory-screen");
+        const elPrevBtn = document.getElementById("prev-btn");
+        const elNextBtn = document.getElementById("next-btn");
+
+        function loadLevel() {
+            if (currentLevel >= questions.length) {
+                elVictory.classList.remove("hidden");
+                return;
+            }
+
+            const q = questions[currentLevel];
+            elLevel.innerText = currentLevel + 1;
+            elHint.innerText = q.hint;
+            elHint.classList.remove("text-green-600", "font-black");
+            elHint.classList.add("text-gray-600");
+            
+            elEnemy.src = q.enemySprite;
+            elEnemyName.innerText = q.enemyName;
+            
+            // 新增：控制上一题/下一题按钮的显示
+            elPrevBtn.style.visibility = currentLevel === 0 ? "hidden" : "visible";
+            elNextBtn.style.visibility = currentLevel === questions.length - 1 ? "hidden" : "visible";
+
+            selectedWords = [];
+            mistakeCount = 0; // 每关重置错题次数
+            elShowAnswerBtn.classList.add("hidden"); // 隐藏看答案按钮
+
+            elWordBank.innerHTML = "";
+            elAnswerArea.innerHTML = "";
+            elAnswerArea.classList.remove("border-red-500", "bg-red-50", "border-green-500", "bg-green-50");
+            elAttackBtn.classList.add("hidden");
+            elEnemy.classList.remove("anim-faint");
+            elEnemyHp.style.width = "100%";
+            elEnemyHp.classList.replace("bg-red-500", "bg-green-500");
+            
+            q.scrambled.forEach(word => {
+                const btn = createWordButton(word, true);
+                elWordBank.appendChild(btn);
+            });
+        }
+
+        // 新增：点击看答案的功能
+        function showAnswer() {
+            const q = questions[currentLevel];
+            const correctSentence = q.correct.join("");
+            elHint.innerHTML = `答案: ${correctSentence}`;
+            elHint.classList.remove("text-gray-600");
+            elHint.classList.add("text-green-600", "font-black");
+            elShowAnswerBtn.classList.add("hidden"); // 点击后隐藏按钮
+        }
+
+        function createWordButton(word, isBank) {
+            const btn = document.createElement("button");
+            btn.innerText = word;
+            btn.className = `px-3 py-1.5 sm:px-4 sm:py-2 font-bold rounded-lg shadow-sm border-b-4 active:border-b-0 active:translate-y-[4px] transition-all text-sm sm:text-base ${
+                isBank 
+                ? "bg-gray-100 text-gray-800 border-gray-400 hover:bg-gray-200" 
+                : "bg-blue-100 text-blue-800 border-blue-400 hover:bg-blue-200"
+            }`;
+            
+            btn.onclick = () => {
+                if(isAnimating) return;
+                
+                if (isBank) {
+                    btn.classList.add("hidden"); 
+                    selectedWords.push({ word: word, originalBtn: btn });
+                    renderAnswerArea();
+                }
+            };
+            return btn;
+        }
+
+        function renderAnswerArea() {
+            elAnswerArea.innerHTML = "";
+            selectedWords.forEach((item, index) => {
+                const ansBtn = createWordButton(item.word, false);
+                ansBtn.onclick = () => {
+                    if(isAnimating) return;
+                    item.originalBtn.classList.remove("hidden");
+                    selectedWords.splice(index, 1);
+                    renderAnswerArea();
+                };
+                elAnswerArea.appendChild(ansBtn);
+            });
+
+            if (selectedWords.length === questions[currentLevel].correct.length) {
+                elAttackBtn.classList.remove("hidden");
+            } else {
+                elAttackBtn.classList.add("hidden");
+            }
+        }
+
+        function submitAnswer() {
+            if(isAnimating) return;
+            isAnimating = true;
+            elAttackBtn.classList.add("hidden");
+
+            const q = questions[currentLevel];
+            const currentAnswerArr = selectedWords.map(item => item.word);
+            let isCorrect = true;
+
+            for (let i = 0; i < q.correct.length; i++) {
+                if (currentAnswerArr[i] !== q.correct[i]) {
+                    isCorrect = false;
+                    break;
+                }
+            }
+
+            if (isCorrect) {
+                elAnswerArea.classList.add("border-green-500", "bg-green-50");
+                
+                elPlayer.classList.add("anim-attack");
+                
+                setTimeout(() => {
+                    elEnemy.classList.add("anim-damage");
+                    elEnemyHp.classList.replace("bg-green-500", "bg-red-500");
+                    elEnemyHp.style.width = "0%";
+                    
+                    elHitEffect.style.opacity = "1";
+                    elHitEffect.style.transform = "translate(-50%, -50%) scale(1)";
+
+                    setTimeout(() => {
+                        elEnemy.classList.remove("anim-damage");
+                        elEnemy.classList.add("anim-faint"); 
+                        elHitEffect.style.opacity = "0";
+                        elHitEffect.style.transform = "translate(-50%, -50%) scale(0.5)";
+                        
+                        setTimeout(() => {
+                            elPlayer.classList.remove("anim-attack");
+                            currentLevel++;
+                            isAnimating = false;
+                            loadLevel(); 
+                        }, 1000);
+                        
+                    }, 500); 
+                }, 300); 
+
+            } else {
+                mistakeCount++; // 记录错题次数
+                elAnswerArea.classList.add("border-red-500", "bg-red-50");
+                elUiLayer.classList.add("anim-ui-shake"); 
+                
+                setTimeout(() => {
+                    elUiLayer.classList.remove("anim-ui-shake");
+                    elAnswerArea.classList.remove("border-red-500", "bg-red-50");
+                    
+                    selectedWords.forEach(item => {
+                        item.originalBtn.classList.remove("hidden");
+                    });
+                    selectedWords = [];
+                    renderAnswerArea();
+                    isAnimating = false;
+
+                    // 如果错题达到一次或以上，显示看答案按钮
+                    if (mistakeCount >= 1) {
+                        elShowAnswerBtn.classList.remove("hidden");
+                    }
+                }, 500);
+            }
+        }
+
+        // 新增：上一题功能
+        function prevLevel() {
+            if (isAnimating) return;
+            if (currentLevel > 0) {
+                currentLevel--;
+                loadLevel();
+            }
+        }
+
+        // 新增：下一题功能
+        function nextLevel() {
+            if (isAnimating) return;
+            if (currentLevel < questions.length - 1) {
+                currentLevel++;
+                loadLevel();
+            }
+        }
+
+        loadLevel();
+    </script>
+</body>
+</html>
